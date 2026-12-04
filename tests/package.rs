@@ -13,11 +13,16 @@ fn the_manifest_keeps_the_package_rules() {
 }
 
 #[test]
-fn every_language_has_the_same_lines() {
-    testing_for_rust_laravel::lang::assert_locales_match(DIR, &["en", "sk"]);
+fn the_manager_reaches_every_action() {
+    testing_for_rust_laravel::api::assert_manager_reaches_every_action(DIR, 3);
 }
 
 #[test]
-fn the_manager_reaches_every_action() {
-    testing_for_rust_laravel::api::assert_manager_reaches_every_action(DIR, 1);
+fn the_package_ships_no_language_files_config_or_migrations() {
+    for path in ["resources", "database", "src/config.rs"] {
+        assert!(
+            !std::path::Path::new(DIR).join(path).exists(),
+            "{path}: the PHP twin ships none"
+        );
+    }
 }

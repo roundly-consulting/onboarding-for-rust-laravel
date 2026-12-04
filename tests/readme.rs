@@ -1,62 +1,58 @@
 //! The README's usage example, run as written.
 
-use std::sync::Arc;
+mod common;
 
+use common::User;
 use laravel::testing::prelude::*;
-use package_template_for_rust_laravel::{
-    PackageTemplateApi, PackageTemplateFake, PackageTemplateServiceProvider, package_template,
-};
-use package_toolkit_for_rust_laravel::locale;
+use onboarding_for_rust_laravel::{Flow, GetsOnboarded, RequireOnboarding, Step, onboarding};
 
-fn create() -> Application {
-    testing_for_rust_laravel::app::configure(env!("CARGO_MANIFEST_DIR"), PackageTemplateServiceProvider).create()
+async fn show() -> laravel::Result<&'static str> {
+    Ok("dashboard")
 }
 
-fn create_repeating() -> Application {
-    testing_for_rust_laravel::app::configure(env!("CARGO_MANIFEST_DIR"), PackageTemplateServiceProvider)
-        .with_envs([("PACKAGE_TEMPLATE_REPEAT", "2")])
+fn create() -> Application {
+    common::configure()
+        .with_auth(|auth, _| {
+            auth.session::<laravel::model::Users<User>>();
+        })
+        .with_routing(|routing, _| {
+            routing.web(|route| {
+                route
+                    .get("/dashboard", show)
+                    .middleware(RequireOnboarding::<User>::new());
+            });
+        })
         .create()
 }
 
 #[laravel::test(app = create)]
 async fn the_readme_example_works(app: Application) -> laravel::Result<()> {
-    let _ = &app;
-    assert_eq!(package_template().await?.greet("Ada").await?, "Hello, Ada!");
+    onboarding().await?.register_default(
+        Flow::titled("Profile Onboarding").of([
+            Step::new("Upload photo")
+                .cta("Upload now")
+                .url("/profile/photo")
+                .complete_when_filled("avatar_path"),
+            Step::new("Write a bio").url("/profile/bio").complete_when_filled("bio"),
+            Step::new("Take the tour")
+                .optional()
+                .complete_if(|user: Option<&User>| user.is_some_and(|user| user.toured)),
+        ]),
+    );
 
-    locale::set("sk");
-    assert_eq!(package_template().await?.greet("Ada").await?, "Ahoj, Ada!");
+    let user = common::user_with_avatar("Ada").await?;
+
+    assert!((user.onboarding_progress(None).await? - 33.33).abs() < f64::EPSILON);
+    assert_eq!(
+        user.next_onboarding_step(None).await?.map(|step| step.key()).as_deref(),
+        Some("write-a-bio")
+    );
+    let data = user.onboarding(None).await?.map(|flow| flow.to_data());
+    assert_eq!(data.and_then(|data| data.title).as_deref(), Some("Profile Onboarding"));
+
+    app.get("/dashboard")
+        .acting_as(&user)
+        .await
+        .assert_redirect_to("/profile/bio");
     Ok(())
-}
-
-#[laravel::test(app = create_repeating)]
-async fn the_greeting_repeats_as_configured(app: Application) -> laravel::Result<()> {
-    let _ = &app;
-    assert_eq!(package_template().await?.greet("Ada").await?, "Hello, Ada! Hello, Ada!");
-    Ok(())
-}
-
-#[laravel::test(app = create)]
-async fn the_fake_records_calls(app: Application) -> laravel::Result<()> {
-    let fake = Arc::new(PackageTemplateFake::default());
-    app.swap_as(fake.clone() as Arc<dyn PackageTemplateApi>);
-    fake.assert_nothing_greeted();
-
-    assert_eq!(package_template().await?.greet("Ada").await?, "greeted Ada");
-    fake.assert_greeted("Ada");
-    assert_eq!(fake.greeted(), vec!["Ada".to_owned()]);
-    Ok(())
-}
-
-#[test]
-#[should_panic(expected = "wasn't greeted")]
-fn the_fake_fails_on_a_missing_call() {
-    PackageTemplateFake::default().assert_greeted("Ada");
-}
-
-#[test]
-#[should_panic(expected = "PACKAGE_TEMPLATE_REPEAT")]
-fn an_out_of_range_setting_stops_the_app() {
-    let _ = testing_for_rust_laravel::app::configure(env!("CARGO_MANIFEST_DIR"), PackageTemplateServiceProvider)
-        .with_envs([("PACKAGE_TEMPLATE_REPEAT", "9")])
-        .create();
 }

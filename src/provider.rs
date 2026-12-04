@@ -1,27 +1,27 @@
+//! The service provider.
+
 use std::sync::Arc;
 
 use laravel::config::{Config, Env};
 use laravel::container::Registrar;
-use laravel::embed::Embedded;
 use laravel::foundation::ServiceProvider;
-use package_toolkit_for_rust_laravel::translation;
 
-use crate::{NAMESPACE, PackageTemplateApi, PackageTemplateManager};
+use crate::contract::OnboardingApi;
+use crate::manager::OnboardingManager;
 
-static LANG: Embedded = laravel::embed!("resources/lang");
-
-/// Registers the package: its config, translations and API.
+/// Registers the package: the API (an empty flow registry) and the `onboarding:list` command.
+/// The package ships no config, migrations or translations. Register flows from your own
+/// provider's `boot`, or anywhere through [`onboarding()`](crate::onboarding).
 #[derive(Debug, Clone, Copy, Default)]
-pub struct PackageTemplateServiceProvider;
+pub struct OnboardingServiceProvider;
 
-impl ServiceProvider for PackageTemplateServiceProvider {
+impl ServiceProvider for OnboardingServiceProvider {
     fn config(&self, config: &mut Config, env: &Env) {
         package_toolkit_for_rust_laravel::configure(config, env);
-        config.discover(env!("CARGO_CRATE_NAME"), env);
     }
 
     fn register(&self, app: &mut Registrar) {
-        translation::register(NAMESPACE, &LANG);
-        app.instance_as(Arc::new(PackageTemplateManager) as Arc<dyn PackageTemplateApi>);
+        app.discover(env!("CARGO_CRATE_NAME"));
+        app.instance_as(Arc::new(OnboardingManager::new()) as Arc<dyn OnboardingApi>);
     }
 }

@@ -1,0 +1,189 @@
+//! The subject a flow is read for: a host model (PHP `Authenticatable|Model`).
+
+use std::any::Any;
+use std::fmt;
+use std::sync::{Arc, OnceLock};
+
+use laravel::model::Model;
+use package_toolkit_for_rust_laravel::reference::{ModelRef, RefKey};
+use serde::Serialize;
+use serde_json::Value;
+
+type Shared = Arc<dyn Any + Send + Sync>;
+
+/// The subject of a flow: a host model (or any serializable value) with its `{type, id}`.
+///
+/// A flow's predicates receive it, typed (`complete_if(|user: Option<&User>| ..)`), and stores
+/// key their records by its [`reference`](Self::reference). Cloning is cheap: the value is
+/// shared.
+///
+/// ```ignore
+/// let subject = Subject::of(&user);
+/// let flow = onboarding().await?.for_subject(Some(&subject), None).await?;
+/// ```
+#[derive(Clone)]
+pub struct Subject {
+    reference: ModelRef,
+    value: Shared,
+    attributes: Arc<OnceLock<Value>>,
+    serialize: fn(&(dyn Any + Send + Sync)) -> Value,
+}
+
+impl Subject {
+    /// The subject for a host model: its morph name and key, and a copy of the model.
+    pub fn of<M>(model: &M) -> Self
+    where
+        M: Model + Serialize + Send + Sync + 'static,
+        M::Key: Into<RefKey>,
+    {
+        Self::new(ModelRef::of(model), model.clone())
+    }
+
+    /// A subject that isn't a model (PHP's non-Eloquent `Authenticatable`): any serializable
+    /// value, identified by `reference`.
+    pub fn new<T>(reference: ModelRef, value: T) -> Self
+    where
+        T: Serialize + Send + Sync + 'static,
+    {
+        Self {
+            reference,
+            value: Arc::new(value),
+            attributes: Arc::new(OnceLock::new()),
+            serialize: serialize_as::<T>,
+        }
+    }
+
+    /// The subject's morph name and key.
+    pub fn reference(&self) -> &ModelRef {
+        &self.reference
+    }
+
+    /// The subject as `T`, when it is one.
+    pub fn downcast<T: 'static>(&self) -> Option<&T> {
+        self.value.downcast_ref::<T>()
+    }
+
+    /// Whether the subject is a `T`.
+    pub fn is<T: 'static>(&self) -> bool {
+        self.value.is::<T>()
+    }
+
+    /// The subject's serialized form (a model's columns and loaded relations), computed once.
+    pub fn attributes(&self) -> &Value {
+        self.attributes.get_or_init(|| (self.serialize)(self.value.as_ref()))
+    }
+
+    /// A value from the subject's serialized form by dot path (`profile.avatar`, `teams.0`),
+    /// as PHP's `data_get`.
+    pub fn get(&self, path: &str) -> Option<&Value> {
+        path.split('.')
+            .try_fold(self.attributes(), |value, segment| match value {
+                Value::Object(map) => map.get(segment),
+                Value::Array(items) => segment.parse::<usize>().ok().and_then(|index| items.get(index)),
+                _ => None,
+            })
+    }
+
+    /// Whether `other` is the same subject (same morph name and key).
+    pub fn is_same(&self, other: &Self) -> bool {
+        self.reference == other.reference
+    }
+}
+
+impl fmt::Debug for Subject {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.debug_tuple("Subject").field(&self.reference).finish()
+    }
+}
+
+fn serialize_as<T: Serialize + 'static>(value: &(dyn Any + Send + Sync)) -> Value {
+    value
+        .downcast_ref::<T>()
+        .and_then(|value| serde_json::to_value(value).ok())
+        .unwrap_or(Value::Null)
+}
+
+/// A typed view of an optional subject: `U` itself when the subject is a `U`, the [`Subject`]
+/// when `U` is `Subject`, otherwise `None`.
+pub(crate) fn view<U: 'static>(subject: Option<&Subject>) -> Option<&U> {
+    let subject = subject?;
+    (subject as &dyn Any)
+        .downcast_ref::<U>()
+        .or_else(|| subject.downcast::<U>())
+}
+
+/// PHP's `filled()`: not null, not a blank string, not an empty list or map.
+pub(crate) fn filled(value: Option<&Value>) -> bool {
+    match value {
+        None | Some(Value::Null) => false,
+        Some(Value::String(text)) => !text.trim_matches(PHP_TRIM).is_empty(),
+        Some(Value::Array(items)) => !items.is_empty(),
+        Some(Value::Object(map)) => !map.is_empty(),
+        Some(Value::Bool(_) | Value::Number(_)) => true,
+    }
+}
+
+/// PHP's `(bool)` cast of a JSON value.
+pub(crate) fn truthy(value: Option<&Value>) -> bool {
+    match value {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(flag)) => *flag,
+        Some(Value::Number(number)) => number.as_f64().is_some_and(|number| number != 0.0),
+        Some(Value::String(text)) => !(text.is_empty() || text == "0"),
+        Some(Value::Array(items)) => !items.is_empty(),
+        Some(Value::Object(map)) => !map.is_empty(),
+    }
+}
+
+/// PHP's "relation has a value": a model, a non-empty list, or any other non-null value.
+pub(crate) fn has_value(value: Option<&Value>) -> bool {
+    match value {
+        None | Some(Value::Null) => false,
+        Some(Value::Array(items)) => !items.is_empty(),
+        Some(Value::Object(map)) => !map.is_empty(),
+        Some(_) => true,
+    }
+}
+
+/// The characters PHP's `trim()` strips.
+const PHP_TRIM: &[char] = &[' ', '\t', '\n', '\r', '\0', '\x0B'];
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn php_rules_read_json_values() {
+        assert!(!filled(Some(&json!("  "))));
+        assert!(filled(Some(&json!(0))));
+        assert!(!filled(Some(&json!({}))));
+        assert!(!truthy(Some(&json!("0"))));
+        assert!(!truthy(Some(&json!(0.0))));
+        assert!(truthy(Some(&json!("false"))));
+        assert!(!truthy(Some(&json!([]))));
+        assert!(has_value(Some(&json!(false))));
+        assert!(!has_value(Some(&json!([]))));
+        assert!(!has_value(None));
+    }
+
+    #[test]
+    fn paths_walk_objects_and_lists() {
+        let subject = Subject::new(
+            ModelRef::new("user", 1),
+            json!({"profile": {"avatar": "x"}, "teams": [{"id": 4}]}),
+        );
+        assert_eq!(subject.get("profile.avatar"), Some(&json!("x")));
+        assert_eq!(subject.get("teams.0.id"), Some(&json!(4)));
+        assert_eq!(subject.get("teams.x"), None);
+        assert_eq!(subject.get("profile.avatar.deeper"), None);
+        assert!(subject.is::<Value>());
+        assert!(view::<Subject>(Some(&subject)).is_some());
+        assert!(view::<String>(Some(&subject)).is_none());
+        assert_eq!(
+            format!("{subject:?}"),
+            "Subject(ModelRef { kind: \"user\", id: Int(1) })"
+        );
+    }
+}
