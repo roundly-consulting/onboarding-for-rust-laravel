@@ -15,6 +15,7 @@ All notable changes to `onboarding-for-rust-laravel` are documented in this file
   `OnboardingFake`.
 - `Subject::with_attribute(path, value)` exposes a `#[serde(skip)]` column to the declarative
   checks.
+- `async_trait` is re-exported, so a host store needs no toolkit line.
 
 ### Changed
 
@@ -24,3 +25,5 @@ All notable changes to `onboarding-for-rust-laravel` are documented in this file
 
 - A registered store whose factory fails now fails the read instead of acting as no store.
 - `DismissStep` returns `None` when there is no store to write to.
+- `onboarding()` returns an error outside a running application instead of panicking; a manager
+  used outside one has no store.

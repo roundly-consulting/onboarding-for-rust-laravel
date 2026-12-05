@@ -51,6 +51,7 @@ pub use fake::{Dismissal, OnboardingFake, Recorded};
 pub use flow::{Flow, UNGROUPED_SECTION};
 pub use manager::{DEFAULT_FLOW, OnboardingManager};
 pub use middleware::RequireOnboarding;
+pub use package_toolkit_for_rust_laravel::async_trait;
 pub use package_toolkit_for_rust_laravel::reference::{ModelRef, RefKey};
 pub use provider::OnboardingServiceProvider;
 pub use step::Step;
@@ -62,7 +63,8 @@ pub use traits::GetsOnboarded;
 ///
 /// # Errors
 ///
-/// When the provider isn't registered.
+/// [`NoApplication`](package_toolkit_for_rust_laravel::app::NoApplication) outside a running
+/// application, or when the provider isn't registered.
 pub async fn onboarding() -> laravel::Result<Inject<dyn OnboardingApi>> {
-    laravel::resolve::<dyn OnboardingApi>().await
+    package_toolkit_for_rust_laravel::app::resolve::<dyn OnboardingApi>().await
 }

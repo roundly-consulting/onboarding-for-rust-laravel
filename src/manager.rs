@@ -169,7 +169,11 @@ impl OnboardingApi for OnboardingManager {
             return Ok(explicit);
         }
         // PHP: `bound(OnboardingStore::class) ? make(...) : null`. Only "not registered" is no
-        // store; a registered store whose factory fails is the caller's error.
+        // store; a registered store whose factory fails is the caller's error. Outside a running
+        // application there is no container, so no store either.
+        if !package_toolkit_for_rust_laravel::app::is_running() {
+            return Ok(None);
+        }
         match laravel::resolve::<dyn OnboardingStore>().await {
             Ok(store) => Ok(Some(Arc::from(store))),
             Err(error) if is_unregistered(&error) => Ok(None),
