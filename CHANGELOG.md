@@ -13,3 +13,14 @@ All notable changes to `onboarding-for-rust-laravel` are documented in this file
   optional steps through a host store, `StepCompleted` / `FlowCompleted` on `record`, the
   `GetsOnboarded` trait, the `RequireOnboarding` middleware, `onboarding:list` and
   `OnboardingFake`.
+- `Subject::with_attribute(path, value)` exposes a `#[serde(skip)]` column to the declarative
+  checks.
+
+### Changed
+
+- `OnboardingApi::store()` and `has_store()` return `laravel::Result`.
+
+### Fixed
+
+- A registered store whose factory fails now fails the read instead of acting as no store.
+- `DismissStep` returns `None` when there is no store to write to.

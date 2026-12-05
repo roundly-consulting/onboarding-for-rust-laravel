@@ -97,7 +97,7 @@ async fn it_keeps_the_flows_and_resolver_registered_before(app: Application) -> 
     assert!(fake.has("profile"));
     assert_eq!(fake.default_key(), "profile");
     assert!(fake.resolver().is_some());
-    assert!(fake.has_store().await);
+    assert!(fake.has_store().await?);
 
     let again = OnboardingFake::install(&app).await?;
     assert!(again.find("profile").is_some(), "faking again keeps the flows");
@@ -204,7 +204,7 @@ async fn use_store_is_ignored_under_the_fake(app: Application) -> laravel::Resul
     onboarding()
         .await?
         .use_store(Arc::clone(&real) as Arc<dyn OnboardingStore>);
-    let store = fake.store().await.unwrap_or_else(|| panic!("no store"));
+    let store = fake.store().await?.unwrap_or_else(|| panic!("no store"));
     store.mark_dismissed(None, "bio").await?;
     assert!(fake.memory().has_dismissed(None, "bio"));
     assert!(!real.has_dismissed(None, "bio"));

@@ -14,8 +14,8 @@ impl DismissStep {
     }
 
     /// Records the dismissal of the visible, optional, dismissible step `key` in `store`, and
-    /// returns its key. `None` (nothing written) for an unknown, required or non-dismissible
-    /// step; without a store, nothing is written either.
+    /// returns its key. `None` when nothing was written: an unknown, required or
+    /// non-dismissible step, or no store.
     ///
     /// # Errors
     ///
@@ -34,10 +34,11 @@ impl DismissStep {
             return Ok(None);
         }
 
+        let Some(store) = store else {
+            return Ok(None);
+        };
         let key = step.key();
-        if let Some(store) = store {
-            store.mark_dismissed(flow.subject(), &key).await?;
-        }
+        store.mark_dismissed(flow.subject(), &key).await?;
         Ok(Some(key))
     }
 }

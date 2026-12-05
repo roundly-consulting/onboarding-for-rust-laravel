@@ -27,6 +27,7 @@ pub struct Subject {
     value: Shared,
     attributes: Arc<OnceLock<Value>>,
     serialize: fn(&(dyn Any + Send + Sync)) -> Value,
+    extra: Arc<Vec<(String, Value)>>,
 }
 
 impl Subject {
@@ -50,7 +51,21 @@ impl Subject {
             value: Arc::new(value),
             attributes: Arc::new(OnceLock::new()),
             serialize: serialize_as::<T>,
+            extra: Arc::new(Vec::new()),
         }
+    }
+
+    /// The subject with `value` at the dot `path` of its serialized form, over whatever the
+    /// model serialized there. Use it for a column the model keeps out of its JSON
+    /// (`#[serde(skip)]`, as a password or 2FA secret) that a flow's `complete_when_filled` /
+    /// `exclude_when_filled` must see; PHP reads hidden attributes directly.
+    #[must_use]
+    pub fn with_attribute(mut self, path: impl Into<String>, value: Value) -> Self {
+        let mut extra = Vec::clone(&self.extra);
+        extra.push((path.into(), value));
+        self.extra = Arc::new(extra);
+        self.attributes = Arc::new(OnceLock::new());
+        self
     }
 
     /// The subject's morph name and key.
@@ -68,9 +83,16 @@ impl Subject {
         self.value.is::<T>()
     }
 
-    /// The subject's serialized form (a model's columns and loaded relations), computed once.
+    /// The subject's serialized form (a model's columns and loaded relations, plus any
+    /// [`with_attribute`](Self::with_attribute) values), computed once.
     pub fn attributes(&self) -> &Value {
-        self.attributes.get_or_init(|| (self.serialize)(self.value.as_ref()))
+        self.attributes.get_or_init(|| {
+            let mut attributes = (self.serialize)(self.value.as_ref());
+            for (path, value) in self.extra.iter() {
+                set_path(&mut attributes, path, value.clone());
+            }
+            attributes
+        })
     }
 
     /// A value from the subject's serialized form by dot path (`profile.avatar`, `teams.0`),
@@ -94,6 +116,21 @@ impl fmt::Debug for Subject {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.debug_tuple("Subject").field(&self.reference).finish()
     }
+}
+
+/// Sets `value` at the dot `path`, turning anything in the way into an object.
+fn set_path(target: &mut Value, path: &str, value: Value) {
+    let mut current = target;
+    for segment in path.split('.') {
+        if !current.is_object() {
+            *current = Value::Object(serde_json::Map::new());
+        }
+        let Value::Object(map) = current else {
+            return;
+        };
+        current = map.entry(segment).or_insert(Value::Null);
+    }
+    *current = value;
 }
 
 fn serialize_as<T: Serialize + 'static>(value: &(dyn Any + Send + Sync)) -> Value {

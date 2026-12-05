@@ -50,6 +50,13 @@ impl Registry {
     }
 }
 
+/// Whether `error` is the container's "nothing registered" answer for the store (it has no
+/// public "is bound" check; the text is the framework's `unregistered` message).
+fn is_unregistered(error: &laravel::Error) -> bool {
+    let name = std::any::type_name::<dyn OnboardingStore>();
+    error.to_string().starts_with(&format!("there's no `{name}` service"))
+}
+
 /// The package's API: a per-application flow registry, and thin methods that run an action
 /// each. Inject it, or use [`onboarding()`](crate::onboarding).
 #[derive(Default)]
@@ -156,16 +163,22 @@ impl OnboardingApi for OnboardingManager {
         self.write().store = Some(store);
     }
 
-    async fn store(&self) -> Option<Arc<dyn OnboardingStore>> {
+    async fn store(&self) -> laravel::Result<Option<Arc<dyn OnboardingStore>>> {
         let explicit = self.read().store.clone();
-        match explicit {
-            Some(store) => Some(store),
-            None => laravel::resolve::<dyn OnboardingStore>().await.ok().map(Arc::from),
+        if explicit.is_some() {
+            return Ok(explicit);
+        }
+        // PHP: `bound(OnboardingStore::class) ? make(...) : null`. Only "not registered" is no
+        // store; a registered store whose factory fails is the caller's error.
+        match laravel::resolve::<dyn OnboardingStore>().await {
+            Ok(store) => Ok(Some(Arc::from(store))),
+            Err(error) if is_unregistered(&error) => Ok(None),
+            Err(error) => Err(error),
         }
     }
 
     async fn bind(&self, flow: &Flow, subject: Option<&Subject>) -> laravel::Result<BoundFlow> {
-        EvaluateFlow::new().execute(flow, subject, self.store().await).await
+        EvaluateFlow::new().execute(flow, subject, self.store().await?).await
     }
 
     async fn for_subject(&self, subject: Option<&Subject>, key: Option<&str>) -> laravel::Result<Option<BoundFlow>> {
@@ -184,14 +197,14 @@ impl OnboardingApi for OnboardingManager {
 
     async fn dismiss_step(&self, flow: &BoundFlow, step: &str) -> laravel::Result<()> {
         DismissStep::new()
-            .execute(flow, step, self.store().await.as_ref())
+            .execute(flow, step, self.store().await?.as_ref())
             .await?;
         Ok(())
     }
 
     async fn record(&self, flow: &BoundFlow, key: Option<&str>) -> laravel::Result<()> {
         let completions = CollectCompletions::new()
-            .execute(flow, key, self.store().await.as_ref())
+            .execute(flow, key, self.store().await?.as_ref())
             .await?;
         for event in completions.steps {
             laravel::event::dispatch(event).await?;

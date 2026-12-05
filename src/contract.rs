@@ -57,12 +57,21 @@ pub trait OnboardingApi: Send + Sync {
     /// `Arc<dyn OnboardingStore>` bound in the container, and is stateless when neither exists.
     fn use_store(&self, store: Arc<dyn OnboardingStore>);
 
-    /// The store in use: the one given to [`use_store`](Self::use_store), else the container's.
-    async fn store(&self) -> Option<Arc<dyn OnboardingStore>>;
+    /// The store in use: the one given to [`use_store`](Self::use_store), else the container's
+    /// (`None` when none is registered).
+    ///
+    /// # Errors
+    ///
+    /// When a registered store fails to build.
+    async fn store(&self) -> laravel::Result<Option<Arc<dyn OnboardingStore>>>;
 
     /// Whether a store is configured.
-    async fn has_store(&self) -> bool {
-        self.store().await.is_some()
+    ///
+    /// # Errors
+    ///
+    /// When a registered store fails to build.
+    async fn has_store(&self) -> laravel::Result<bool> {
+        Ok(self.store().await?.is_some())
     }
 
     /// Reads any flow for `subject` with the API's store.

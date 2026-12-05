@@ -114,11 +114,11 @@ async fn the_resolver_picks_a_flow_per_subject(app: Application) -> laravel::Res
 async fn a_store_hides_dismissed_optional_steps(app: Application) -> laravel::Result<()> {
     let _ = &app;
     let api = onboarding().await?;
-    assert!(!api.has_store().await);
+    assert!(!api.has_store().await?);
 
     let store = Arc::new(InMemoryOnboardingStore::new());
     api.use_store(Arc::clone(&store) as Arc<dyn OnboardingStore>);
-    assert!(api.has_store().await);
+    assert!(api.has_store().await?);
 
     let ada = Subject::new(ModelRef::new("user", 1_i64), ());
     let flow = Flow::new().of([
@@ -170,7 +170,7 @@ async fn a_container_store_is_used_when_none_was_given(app: Application) -> lara
     let store = Arc::new(InMemoryOnboardingStore::new());
     app.swap_as(Arc::clone(&store) as Arc<dyn OnboardingStore>);
     let api = onboarding().await?;
-    assert!(api.has_store().await);
+    assert!(api.has_store().await?);
 
     let flow = Flow::new().of([Step::new("Bio")
         .optional()

@@ -327,8 +327,8 @@ impl OnboardingApi for OnboardingFake {
     /// configures one keeps working.
     fn use_store(&self, _store: Arc<dyn OnboardingStore>) {}
 
-    async fn store(&self) -> Option<Arc<dyn OnboardingStore>> {
-        Some(Arc::clone(&self.memory) as Arc<dyn OnboardingStore>)
+    async fn store(&self) -> laravel::Result<Option<Arc<dyn OnboardingStore>>> {
+        Ok(Some(Arc::clone(&self.memory) as Arc<dyn OnboardingStore>))
     }
 
     async fn bind(&self, flow: &Flow, subject: Option<&Subject>) -> laravel::Result<BoundFlow> {
