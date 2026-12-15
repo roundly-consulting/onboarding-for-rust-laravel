@@ -27,3 +27,5 @@ All notable changes to `onboarding-for-rust-laravel` are documented in this file
 - `DismissStep` returns `None` when there is no store to write to.
 - `onboarding()` returns an error outside a running application instead of panicking; a manager
   used outside one has no store.
+- The flow resolver runs with the registry unlocked, so a resolver that registers a flow or asks the
+  manager anything no longer deadlocks.

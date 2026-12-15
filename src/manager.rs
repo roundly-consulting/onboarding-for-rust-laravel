@@ -186,7 +186,7 @@ impl OnboardingApi for OnboardingManager {
     }
 
     async fn for_subject(&self, subject: Option<&Subject>, key: Option<&str>) -> laravel::Result<Option<BoundFlow>> {
-        let flow = ChooseFlow::new().execute(&self.read(), subject, key, None);
+        let flow = ChooseFlow::new().execute(&self.registry, subject, key, None);
         self.bound(flow, subject).await
     }
 
@@ -195,7 +195,7 @@ impl OnboardingApi for OnboardingManager {
         subject: Option<&Subject>,
         fallback: Option<&str>,
     ) -> laravel::Result<Option<BoundFlow>> {
-        let flow = ChooseFlow::new().execute(&self.read(), subject, None, fallback);
+        let flow = ChooseFlow::new().execute(&self.registry, subject, None, fallback);
         self.bound(flow, subject).await
     }
 
