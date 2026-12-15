@@ -65,12 +65,23 @@ impl RouteTarget {
         (self.is_current)(request)
     }
 
+    /// Whether the application mounts the route's handler (PHP `Route::has`): a step whose
+    /// route isn't mounted falls back to its url or action, as PHP's does.
+    pub(crate) fn is_mounted(&self, subject: Option<&Subject>) -> bool {
+        self.url(subject).err().is_none_or(|error| !is_unmounted(&error))
+    }
+
     fn parameters(&self, subject: Option<&Subject>) -> Vec<(String, String)> {
         match &self.parameters {
             RouteParameters::Fixed(parameters) => parameters.clone(),
             RouteParameters::Dynamic(parameters) => parameters(subject),
         }
     }
+}
+
+/// Whether a route URL failed because no route uses the handler.
+pub(crate) fn is_unmounted(error: &laravel::Error) -> bool {
+    error.to_string().contains("doesn't handle any route")
 }
 
 /// One step of a flow: copy, a target, and when it is complete or excluded for a subject.

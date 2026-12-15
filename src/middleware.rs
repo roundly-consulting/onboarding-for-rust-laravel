@@ -7,6 +7,7 @@ use laravel::http::{IntoResponse, Middleware, Next, Redirect, Request, Response}
 use package_toolkit_for_rust_laravel::reference::RefKey;
 
 use crate::bound::{BoundStep, is_redirectable};
+use crate::subject::Subject;
 use crate::traits::GetsOnboarded;
 
 /// Sends a logged-in user with an unfinished flow to the first incomplete required step.
@@ -87,7 +88,7 @@ where
         let Some(step) = flow.required_steps().into_iter().find(|step| step.is_not_completed()) else {
             return Ok(next.run(request).await);
         };
-        if is_at_step(&request, step) {
+        if is_at_step(&request, step, flow.subject()) {
             return Ok(next.run(request).await);
         }
 
@@ -99,11 +100,13 @@ where
 }
 
 /// Is the request already on the step's target? The same precedence as the redirect: the
-/// route, else the url, else an `action` that is a URL or path. URLs compare by host (with a
+/// mounted route, else the url, else an `action` that is a URL or path. URLs compare by host (with a
 /// non-default port) and path only, so a query string or fragment never sends the request
 /// round again.
-fn is_at_step(request: &Request, step: &BoundStep) -> bool {
-    if let Some(route) = step.step().route_target() {
+fn is_at_step(request: &Request, step: &BoundStep, subject: Option<&Subject>) -> bool {
+    if let Some(route) = step.step().route_target()
+        && route.is_mounted(subject)
+    {
         return route.is_current(request);
     }
     let definition = step.step();

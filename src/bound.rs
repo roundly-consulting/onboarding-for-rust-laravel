@@ -307,13 +307,15 @@ impl BoundFlow {
     pub(crate) fn target_of(&self, step: &BoundStep) -> Option<String> {
         if let Some(route) = step.step.route_target() {
             laravel::context::Context::current()?;
-            return match route.url(self.subject.as_ref()) {
-                Ok(url) => Some(url),
+            match route.url(self.subject.as_ref()) {
+                Ok(url) => return Some(url),
+                // Not mounted: the url or action instead (PHP checks `Route::has`).
+                Err(error) if crate::step::is_unmounted(&error) => {}
                 Err(error) => {
                     laravel::report(error);
-                    None
+                    return None;
                 }
-            };
+            }
         }
         step.step
             .url
