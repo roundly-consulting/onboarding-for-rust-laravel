@@ -122,15 +122,47 @@ impl fmt::Debug for Subject {
 fn set_path(target: &mut Value, path: &str, value: Value) {
     let mut current = target;
     for segment in path.split('.') {
-        if !current.is_object() {
-            *current = Value::Object(serde_json::Map::new());
-        }
-        let Value::Object(map) = current else {
-            return;
-        };
-        current = map.entry(segment).or_insert(Value::Null);
+        current = child(current, segment);
     }
     *current = value;
+}
+
+/// The child `segment` of `current` for `data_set`, created when missing. A list takes an
+/// index in place, or one past its end to append; any other key turns it into a map keyed
+/// by position, as a PHP array would become. A scalar or null becomes an empty map.
+fn child<'a>(current: &'a mut Value, segment: &str) -> &'a mut Value {
+    let slot = match &*current {
+        Value::Array(items) => index(segment).filter(|index| *index <= items.len()),
+        _ => None,
+    };
+    if let Value::Array(items) = &mut *current {
+        if slot == Some(items.len()) {
+            items.push(Value::Null);
+        } else if slot.is_none() {
+            let keyed = std::mem::take(items)
+                .into_iter()
+                .enumerate()
+                .map(|(position, item)| (position.to_string(), item))
+                .collect();
+            *current = Value::Object(keyed);
+        }
+    }
+    if slot.is_none() && !current.is_object() {
+        *current = Value::Object(serde_json::Map::new());
+    }
+    match (current, slot) {
+        (Value::Array(items), Some(index)) => &mut items[index],
+        (Value::Object(map), _) => map.entry(segment).or_insert(Value::Null),
+        (other, _) => other,
+    }
+}
+
+/// A list index as PHP reads an integer array key: digits without a leading zero.
+fn index(segment: &str) -> Option<usize> {
+    let canonical = !segment.is_empty()
+        && segment.bytes().all(|byte| byte.is_ascii_digit())
+        && (segment == "0" || !segment.starts_with('0'));
+    canonical.then(|| segment.parse().ok()).flatten()
 }
 
 fn serialize_as<T: Serialize + 'static>(value: &(dyn Any + Send + Sync)) -> Value {

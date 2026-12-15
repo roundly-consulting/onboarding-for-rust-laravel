@@ -31,3 +31,4 @@ All notable changes to `onboarding-for-rust-laravel` are documented in this file
   manager anything no longer deadlocks.
 - A step whose route isn't mounted redirects to its url or action, as PHP's `Route::has` check does.
 - The in-memory store (and so the fake) records completions outside an application.
+- `Subject::with_attribute` walks lists by index, as PHP's `data_set`, instead of replacing them.
