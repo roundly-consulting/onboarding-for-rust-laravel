@@ -30,3 +30,4 @@ All notable changes to `onboarding-for-rust-laravel` are documented in this file
 - The flow resolver runs with the registry unlocked, so a resolver that registers a flow or asks the
   manager anything no longer deadlocks.
 - A step whose route isn't mounted redirects to its url or action, as PHP's `Route::has` check does.
+- The in-memory store (and so the fake) records completions outside an application.

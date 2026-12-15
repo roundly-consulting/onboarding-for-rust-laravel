@@ -54,7 +54,7 @@ impl InMemoryOnboardingStore {
             .entry(identify(subject))
             .or_default()
             .completed
-            .insert(step_key.to_owned(), at.unwrap_or_else(|| laravel::now().timestamp()));
+            .insert(step_key.to_owned(), at.unwrap_or_else(now));
     }
 
     /// Records a dismissal (the sync form of [`OnboardingStore::mark_dismissed`]).
@@ -102,5 +102,15 @@ impl OnboardingStore for InMemoryOnboardingStore {
     async fn mark_dismissed(&self, subject: Option<&Subject>, step_key: &str) -> laravel::Result<()> {
         self.dismiss(subject, step_key);
         Ok(())
+    }
+}
+
+/// The application clock's time, or the system's outside an application (a fake seeded in a
+/// plain test).
+fn now() -> Timestamp {
+    if laravel::context::Context::current().is_some() {
+        laravel::now().timestamp()
+    } else {
+        Timestamp::now()
     }
 }
