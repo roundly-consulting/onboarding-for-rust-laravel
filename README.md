@@ -27,7 +27,7 @@ on their current step with one middleware. The Laravel Rust twin of `onboarding-
 
 ## Installation
 
-Requires Rust 1.99 and Laravel Rust 0.2.
+Requires Rust 1.99 and Laravel Rust 0.3.
 
 ```bash
 cargo add onboarding-for-rust-laravel

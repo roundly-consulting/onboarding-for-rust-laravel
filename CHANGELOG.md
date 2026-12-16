@@ -19,6 +19,7 @@ All notable changes to `onboarding-for-rust-laravel` are documented in this file
 
 ### Changed
 
+- Builds on Laravel Rust 0.3 (`laravel-rust = "0.3"`).
 - `OnboardingApi::store()` and `has_store()` return `laravel::Result`.
 
 ### Fixed
